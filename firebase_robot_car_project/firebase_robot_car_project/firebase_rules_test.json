@@ -1,0 +1,10 @@
+{
+  "rules": {
+    "robots": {
+      "$robotId": {
+        ".read": true,
+        ".write": true
+      }
+    }
+  }
+}

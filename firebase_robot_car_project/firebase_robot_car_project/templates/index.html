@@ -1,0 +1,565 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Firebase Robot Car Navigator</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    :root {
+      --bg:#06111d; --panel:#081827; --panel2:#0b2035; --line:#16486d;
+      --text:#cde7ff; --dim:#6f9ab8; --cyan:#00d4ff; --green:#39ff14;
+      --yellow:#ffd60a; --red:#ff4d6d; --orange:#ff8a3d;
+    }
+    * { box-sizing: border-box; }
+    html, body { height:100%; margin:0; font-family: Consolas, 'Courier New', monospace; background:var(--bg); color:var(--text); overflow:hidden; }
+    header { height:70px; display:flex; align-items:center; padding:0 18px; background:#04101b; border-bottom:1px solid var(--line); gap:18px; }
+    .brand { min-width:360px; }
+    .title { color:var(--cyan); font-size:20px; letter-spacing:5px; font-weight:700; }
+    .sub { color:var(--dim); font-size:11px; margin-top:6px; }
+    .stats { margin-left:auto; display:flex; gap:28px; align-items:center; }
+    .stat { text-align:center; min-width:78px; }
+    .stat .v { color:var(--cyan); font-size:20px; font-weight:bold; }
+    .stat .l { color:var(--dim); font-size:10px; margin-top:3px; }
+    .ok-dot { width:10px; height:10px; border-radius:50%; background:var(--red); box-shadow:0 0 10px var(--red); display:inline-block; }
+    .ok-dot.on { background:var(--green); box-shadow:0 0 10px var(--green); }
+    .layout { height:calc(100% - 70px); display:flex; min-height:0; }
+    aside { width:390px; flex:0 0 390px; overflow:auto; background:#071421; border-right:1px solid var(--line); }
+    section { padding:14px; border-bottom:1px solid var(--line); }
+    .section-title { color:var(--cyan); letter-spacing:4px; font-size:13px; margin-bottom:12px; }
+    .hint { color:var(--dim); font-size:11px; line-height:1.5; margin-bottom:8px; }
+    input, button, select { font-family:inherit; font-size:13px; }
+    input { width:100%; background:#061827; color:var(--text); border:1px solid var(--line); padding:11px; outline:none; margin-bottom:9px; }
+    input:focus { border-color:var(--cyan); }
+    .row { display:flex; gap:9px; margin-bottom:9px; }
+    button { background:#081827; color:var(--text); border:1px solid var(--line); padding:10px 12px; cursor:pointer; transition:.15s; }
+    button:hover { border-color:var(--cyan); color:var(--cyan); }
+    .btn-cyan { border-color:var(--cyan); color:var(--cyan); }
+    .btn-green { border-color:var(--green); color:var(--green); }
+    .btn-yellow { border-color:var(--yellow); color:var(--yellow); }
+    .btn-red { border-color:var(--red); color:var(--red); }
+    .btn-block { width:100%; }
+    .btn-active { background:rgba(255,214,10,.10); color:var(--yellow)!important; border-color:var(--yellow)!important; }
+    .grid3 { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+    .metric { border:1px solid var(--line); background:#061827; padding:10px; text-align:center; }
+    .metric .v { color:var(--green); font-size:18px; font-weight:bold; }
+    .metric .l { color:var(--dim); font-size:10px; margin-top:4px; }
+    .status-line { color:var(--dim); font-size:12px; line-height:1.5; min-height:18px; }
+    .current-box { border:1px solid var(--line); background:#061827; padding:10px; display:grid; gap:6px; }
+    .current-row { display:flex; justify-content:space-between; gap:10px; font-size:12px; }
+    .current-row b { color:var(--green); }
+    .wp-list { max-height:170px; overflow:auto; border:1px solid var(--line); background:#061827; padding:8px; }
+    .wp-item { display:flex; align-items:center; gap:8px; border:1px solid #123856; padding:7px; margin-bottom:6px; cursor:pointer; }
+    .wp-num { width:24px; height:24px; border-radius:50%; background:var(--cyan); color:#00111b; display:grid; place-items:center; font-weight:bold; }
+    .wp-item:first-child .wp-num { background:var(--green); }
+    .wp-coord { color:var(--dim); font-size:11px; line-height:1.45; flex:1; }
+    .box { background:#04101b; border:1px solid var(--line); padding:9px; min-height:90px; max-height:150px; overflow:auto; font-size:11px; line-height:1.55; }
+    .log-line.ok{color:var(--green)} .log-line.err{color:var(--red)} .log-line.inf{color:var(--cyan)} .log-line.warn{color:var(--yellow)}
+    .map-wrap { position:relative; flex:1; min-width:0; }
+    #map { width:100%; height:100%; }
+    .leaflet-container { background:#d8d8d8; }
+    .toolbar { position:absolute; top:12px; left:12px; z-index:1000; display:flex; flex-direction:column; gap:7px; }
+    .toolbar button, .tilebar button { min-width:160px; background:rgba(8,24,39,.95); }
+    .tilebar { position:absolute; top:12px; right:12px; z-index:1000; display:flex; gap:7px; }
+    .bottom-info { position:absolute; left:12px; bottom:12px; z-index:1000; background:rgba(8,24,39,.95); border:1px solid var(--line); padding:8px 10px; font-size:11px; display:flex; gap:12px; }
+    .spinner { position:absolute; left:50%; bottom:50px; transform:translateX(-50%); z-index:1000; display:none; border:1px solid var(--yellow); color:var(--yellow); background:rgba(8,24,39,.95); padding:8px 14px; }
+    .spinner.show { display:block; }
+    .car-marker { width:46px; height:46px; border-radius:50%; background:white; border:3px solid var(--red); display:grid; place-items:center; font-size:28px; box-shadow:0 0 14px rgba(255,77,109,.9); }
+    .car-marker .car { display:block; transform-origin:center; }
+    .car-label { font-size:11px; color:white; background:#ff4d6d; border-radius:8px; padding:2px 6px; margin-top:2px; text-align:center; white-space:nowrap; }
+    #toast { position:fixed; left:50%; bottom:18px; transform:translateX(-50%) translateY(80px); background:#061827; border:1px solid var(--cyan); color:var(--cyan); padding:12px 18px; z-index:9999; transition:.22s; pointer-events:none; }
+    #toast.show { transform:translateX(-50%) translateY(0); }
+    #toast.error { border-color:var(--red); color:var(--red); }
+    #toast.success { border-color:var(--green); color:var(--green); }
+    #toast.warn { border-color:var(--yellow); color:var(--yellow); }
+    ::-webkit-scrollbar { width:8px; height:8px; }
+    ::-webkit-scrollbar-thumb { background:#174968; }
+  </style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <div class="title">FIREBASE·ROBOT·CAR·NAV</div>
+    <div class="sub">WEB → FIREBASE → ESP32 → STM32 · STM32 GPS → ESP32 → FIREBASE → WEB</div>
+  </div>
+  <div class="stats">
+    <div class="stat"><div class="v" id="hdr-user-wp">0</div><div class="l">USER WP</div></div>
+    <div class="stat"><div class="v" id="hdr-road-km">0.00</div><div class="l">KM ROAD</div></div>
+    <div class="stat"><div class="v" id="hdr-send-pts">0</div><div class="l">SEND PTS</div></div>
+    <div class="stat"><div class="v" id="hdr-bytes">0</div><div class="l">BYTES</div></div>
+    <div style="display:flex;align-items:center;gap:8px;color:var(--yellow);font-size:12px;"><span class="ok-dot" id="firebase-dot"></span><span id="firebase-state">FIREBASE ?</span></div>
+  </div>
+</header>
+
+<div class="layout">
+  <aside>
+    <section>
+      <div class="section-title">FIREBASE</div>
+      <div class="hint">Database URL lấy trong Realtime Database.</div>
+      <input id="firebase-url" value="{{ default_db_url }}" placeholder="https://...firebaseio.com" />
+      <input id="robot-id" value="{{ default_robot_id }}" placeholder="robot01" />
+      <div class="row">
+        <button class="btn-cyan" onclick="saveConfig()">SAVE</button>
+        <button class="btn-yellow" onclick="pingFirebase()">PING FIREBASE</button>
+        <button onclick="fetchRobotStatus()">STATUS</button>
+      </div>
+      <div class="status-line" id="config-status">Chưa kiểm tra Firebase</div>
+    </section>
+
+    <section>
+      <div class="section-title">GPS HIỆN TẠI CỦA ROBOT</div>
+      <div class="current-box">
+        <div class="current-row"><span>Fix</span><b id="cur-fix">-</b></div>
+        <div class="current-row"><span>Latitude</span><b id="cur-lat">-</b></div>
+        <div class="current-row"><span>Longitude</span><b id="cur-lng">-</b></div>
+        <div class="current-row"><span>Satellites</span><b id="cur-sats">-</b></div>
+        <div class="current-row"><span>Heading</span><b id="cur-heading">-</b></div>
+        <div class="current-row"><span>Speed</span><b id="cur-speed">-</b></div>
+        <div class="current-row"><span>Updated</span><b id="cur-updated">-</b></div>
+      </div>
+      <div class="row" style="margin-top:10px;">
+        <button class="btn-green btn-block" onclick="fetchRobotCurrentPosition(true)">🔄 ĐỌC GPS NGAY</button>
+      </div>
+      <div class="status-line" id="robot-current-status">Chưa đọc GPS robot</div>
+    </section>
+
+    <section>
+      <div class="section-title">WAYPOINTS</div>
+      <div class="row">
+        <button id="mode-add-side" class="btn-yellow btn-active" onclick="setMode('add')">+ ADD</button>
+        <button id="mode-move-side" onclick="setMode('move')">↔ MOVE</button>
+        <button id="mode-del-side" onclick="setMode('delete')">✕ DEL</button>
+      </div>
+      <div class="row">
+        <button onclick="clearAll()">CLEAR</button>
+        <button onclick="importJSON()">IMPORT</button>
+        <button onclick="exportJSON()">JSON</button>
+        <button onclick="exportCSV()">CSV</button>
+      </div>
+      <div class="row">
+        <input id="manual-lat" type="number" step="0.000001" placeholder="Lat" />
+        <input id="manual-lng" type="number" step="0.000001" placeholder="Lng" />
+        <button class="btn-cyan" onclick="addManualPoint()">+</button>
+      </div>
+      <div class="row" style="align-items:center; justify-content:space-between;">
+        <button class="btn-green" id="route-health">ROAD WAIT</button>
+        <button class="btn-green" id="routing-toggle" onclick="toggleRouting()">🛣 OSRM: BẬT</button>
+      </div>
+      <div class="grid3">
+        <div class="metric"><div class="v" id="ri-km">0.00</div><div class="l">KM</div></div>
+        <div class="metric"><div class="v" id="ri-pts">0</div><div class="l">ĐIỂM GỬI</div></div>
+        <div class="metric"><div class="v" id="ri-bytes">0</div><div class="l">BYTES</div></div>
+      </div>
+      <div class="row" style="margin-top:10px;">
+        <button class="btn-green btn-block" id="send-btn" onclick="sendViaFirebase()">▶ SEND VIA FIREBASE</button>
+      </div>
+      <div style="display:flex;justify-content:space-between;color:var(--dim);font-size:12px;margin-top:12px;">
+        <span>KHOẢNG CÁCH ĐIỂM</span><span id="density-value" style="color:var(--cyan)">3 m</span>
+      </div>
+      <input id="density-slider" type="range" min="1" max="50" step="1" value="3" style="accent-color:var(--cyan);margin-top:8px;" />
+    </section>
+
+    <section>
+      <div class="section-title">DANH SÁCH WAYPOINT</div>
+      <div class="wp-list" id="wp-list"><span style="color:var(--dim)">// No waypoints</span></div>
+    </section>
+
+    <section>
+      <div class="section-title">PACKET PREVIEW</div>
+      <div class="box" id="packet-preview">// Waiting for points...</div>
+    </section>
+
+    <section>
+      <div class="section-title">SYSTEM LOG</div>
+      <div class="box" id="log-box"></div>
+    </section>
+  </aside>
+
+  <div class="map-wrap">
+    <div id="map"></div>
+    <div class="toolbar">
+      <button id="mode-add-map" class="btn-active" onclick="setMode('add')">+ ADD POINT</button>
+      <button id="mode-move-map" onclick="setMode('move')">↔ MOVE</button>
+      <button id="mode-del-map" onclick="setMode('delete')">✕ DELETE</button>
+      <button onclick="fitAll()">▣ FIT ALL</button>
+      <button class="btn-green" onclick="centerRobot()">🚗 CENTER ROBOT</button>
+    </div>
+    <div class="tilebar">
+      <button id="tile-streets" class="btn-active" onclick="setTile('streets')">STREETS</button>
+      <button id="tile-satellite" onclick="setTile('satellite')">SATELLITE</button>
+    </div>
+    <div class="spinner" id="route-spinner">ĐANG TÌM ĐƯỜNG...</div>
+    <div class="bottom-info">
+      <span>Lat: <span id="cursor-lat">0.000000</span></span>
+      <span>Lng: <span id="cursor-lng">0.000000</span></span>
+      <span>Mode: <span id="mode-label">ADD</span></span>
+      <span id="engine-label" style="color:var(--green)">OSRM Routing</span>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+let map, tileLayer;
+let mode = 'add';
+let useRoadRouting = true;
+let waypoints = [];
+let markers = [];
+let routeSegments = [];
+let routeCoordsFull = [];
+let routePolylines = [];
+let dotLayer = null;
+let interpSpacingM = 3;
+let totalRouteDistKm = 0;
+let totalRouteDurMin = 0;
+let firebaseOk = false;
+let robotMarker = null;
+let lastRobotLatLng = null;
+
+const tiles = {
+  streets: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+  satellite: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'
+};
+
+window.addEventListener('load', async () => {
+  initMap();
+  bindUI();
+  loadConfig();
+  renderWaypointList();
+  updatePacketPreview();
+  log('App ready', 'ok');
+  setInterval(() => fetchRobotCurrentPosition(false), 1500);
+  setInterval(() => fetchRobotStatus(false), 5000);
+});
+
+function initMap() {
+  map = L.map('map', { center: [18.7593, 105.6932], zoom: 17, zoomControl: true });
+  setTile('streets');
+  map.on('click', e => { if (mode === 'add') addWaypoint(e.latlng.lat, e.latlng.lng); });
+  map.on('mousemove', e => {
+    document.getElementById('cursor-lat').textContent = e.latlng.lat.toFixed(6);
+    document.getElementById('cursor-lng').textContent = e.latlng.lng.toFixed(6);
+  });
+  if (navigator.geolocation) {
+    navigator.geolocation.getCurrentPosition(pos => map.setView([pos.coords.latitude, pos.coords.longitude], 17), () => {}, {timeout: 4000});
+  }
+}
+
+function bindUI() {
+  document.getElementById('density-slider').addEventListener('input', e => {
+    interpSpacingM = parseInt(e.target.value, 10);
+    document.getElementById('density-value').textContent = `${interpSpacingM} m`;
+    if (waypoints.length > 1) rebuildRoutes();
+  });
+}
+
+function saveConfig() {
+  localStorage.setItem('firebase_db_url', document.getElementById('firebase-url').value.trim());
+  localStorage.setItem('robot_id', document.getElementById('robot-id').value.trim() || 'robot01');
+  showToast('Đã lưu cấu hình', 'success');
+  log('Config saved', 'ok');
+}
+
+function loadConfig() {
+  const url = localStorage.getItem('firebase_db_url');
+  const id = localStorage.getItem('robot_id');
+  if (url) document.getElementById('firebase-url').value = url;
+  if (id) document.getElementById('robot-id').value = id;
+}
+
+function getConfig() {
+  return {
+    db_url: document.getElementById('firebase-url').value.trim(),
+    robot_id: document.getElementById('robot-id').value.trim() || 'robot01'
+  };
+}
+
+async function pingFirebase() {
+  const cfg = getConfig();
+  try {
+    const resp = await fetch('/api/firebase_ping', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(cfg) });
+    const data = await resp.json();
+    firebaseOk = !!data.success;
+    updateFirebaseState(data.success ? 'FIREBASE OK' : 'FIREBASE ERR', data.success);
+    document.getElementById('config-status').textContent = data.message;
+    log(data.message, data.success ? 'ok' : 'err');
+    showToast(data.message, data.success ? 'success' : 'error');
+  } catch (err) {
+    updateFirebaseState('FIREBASE ERR', false);
+    document.getElementById('config-status').textContent = err.message;
+    log(err.message, 'err');
+  }
+}
+
+function updateFirebaseState(text, ok) {
+  document.getElementById('firebase-state').textContent = text;
+  document.getElementById('firebase-dot').classList.toggle('on', ok);
+}
+
+async function fetchRobotStatus(show=true) {
+  const cfg = getConfig();
+  if (!cfg.db_url) return;
+  try {
+    const url = `/api/robot_status?db_url=${encodeURIComponent(cfg.db_url)}&robot_id=${encodeURIComponent(cfg.robot_id)}`;
+    const data = await (await fetch(url)).json();
+    if (data.success && data.data) {
+      const s = data.data;
+      const text = s.message || s.state || JSON.stringify(s).slice(0, 90);
+      document.getElementById('config-status').textContent = `Robot status: ${text}`;
+      if (show) log(`Robot status: ${text}`, 'inf');
+    } else if (show) {
+      log(data.message || 'No robot status', 'warn');
+    }
+  } catch (err) { if (show) log(`Status read error: ${err.message}`, 'err'); }
+}
+
+async function fetchRobotCurrentPosition(showToastNow=false) {
+  const cfg = getConfig();
+  if (!cfg.db_url) return;
+  try {
+    const url = `/api/current?db_url=${encodeURIComponent(cfg.db_url)}&robot_id=${encodeURIComponent(cfg.robot_id)}`;
+    const result = await (await fetch(url)).json();
+    if (!result.success || !result.data) {
+      if (showToastNow) showToast('Chưa có dữ liệu current GPS', 'warn');
+      return;
+    }
+    const cur = result.data;
+    const lat = Number(cur.lat);
+    const lng = Number(cur.lng);
+    const fix = Number(cur.fix || 0);
+    const sats = cur.sats ?? cur.satellites ?? '-';
+    const heading = Number(cur.heading ?? 0);
+    const speed = Number(cur.speed ?? 0);
+    const updated = cur.updated_ms ?? cur.updated_at ?? '-';
+
+    document.getElementById('cur-fix').textContent = fix ? 'GPS OK' : 'NO FIX';
+    document.getElementById('cur-lat').textContent = Number.isFinite(lat) ? lat.toFixed(7) : '-';
+    document.getElementById('cur-lng').textContent = Number.isFinite(lng) ? lng.toFixed(7) : '-';
+    document.getElementById('cur-sats').textContent = sats;
+    document.getElementById('cur-heading').textContent = Number.isFinite(heading) ? heading.toFixed(1) + '°' : '-';
+    document.getElementById('cur-speed').textContent = Number.isFinite(speed) ? speed.toFixed(2) : '-';
+    document.getElementById('cur-updated').textContent = updated;
+
+    if (fix && Number.isFinite(lat) && Number.isFinite(lng)) {
+      updateRobotMarker(lat, lng, heading, speed, sats);
+      document.getElementById('robot-current-status').textContent = `Robot GPS: ${lat.toFixed(6)}, ${lng.toFixed(6)}`;
+      lastRobotLatLng = [lat, lng];
+    } else {
+      document.getElementById('robot-current-status').textContent = 'Robot GPS chưa fix hoặc chưa có tọa độ';
+    }
+    if (showToastNow) showToast('Đã đọc GPS robot', 'success');
+  } catch (err) {
+    if (showToastNow) showToast('Lỗi đọc GPS robot', 'error');
+    console.log(err);
+  }
+}
+
+function updateRobotMarker(lat, lng, heading, speed, sats) {
+  const html = `<div><div class="car-marker"><span class="car" style="transform:rotate(${heading || 0}deg)">🚗</span></div><div class="car-label">ROBOT</div></div>`;
+  const icon = L.divIcon({ html, className:'', iconSize:[58,62], iconAnchor:[29,31], popupAnchor:[0,-25] });
+  if (!robotMarker) {
+    robotMarker = L.marker([lat, lng], { icon }).addTo(map);
+  } else {
+    robotMarker.setLatLng([lat, lng]);
+    robotMarker.setIcon(icon);
+  }
+  robotMarker.bindPopup(`<b>🚗 ROBOT CURRENT</b><br>Lat: ${lat.toFixed(7)}<br>Lng: ${lng.toFixed(7)}<br>Heading: ${(heading||0).toFixed(1)}°<br>Sats: ${sats}<br>Speed: ${(speed||0).toFixed(2)}`);
+}
+
+function centerRobot() {
+  if (lastRobotLatLng) map.setView(lastRobotLatLng, Math.max(map.getZoom(), 18));
+  else showToast('Chưa có vị trí robot', 'warn');
+}
+
+function setTile(name) {
+  if (tileLayer) map.removeLayer(tileLayer);
+  tileLayer = L.tileLayer(tiles[name], { maxZoom: 20, attribution:'© OpenStreetMap / Esri' }).addTo(map);
+  document.getElementById('tile-streets').classList.toggle('btn-active', name==='streets');
+  document.getElementById('tile-satellite').classList.toggle('btn-active', name==='satellite');
+}
+
+function setMode(next) {
+  mode = next;
+  document.getElementById('mode-label').textContent = next.toUpperCase();
+  ['add','move','del'].forEach(k => {
+    document.getElementById(`mode-${k}-side`)?.classList.remove('btn-active');
+    document.getElementById(`mode-${k}-map`)?.classList.remove('btn-active');
+  });
+  const key = next === 'delete' ? 'del' : next;
+  document.getElementById(`mode-${key}-side`)?.classList.add('btn-active');
+  document.getElementById(`mode-${key}-map`)?.classList.add('btn-active');
+  map.getContainer().style.cursor = next === 'add' ? 'crosshair' : next === 'delete' ? 'not-allowed' : 'grab';
+  markers.forEach(m => next === 'move' ? m.dragging.enable() : m.dragging.disable());
+}
+
+function markerIcon(i) {
+  const color = i === 0 ? '#39ff14' : '#00d4ff';
+  return L.divIcon({ html:`<div style="width:32px;height:32px;border-radius:50%;background:${color};border:3px solid #06111d;color:#06111d;display:grid;place-items:center;font-weight:bold;box-shadow:0 0 10px ${color}">${i+1}</div>`, iconSize:[32,32], iconAnchor:[16,16], className:'' });
+}
+
+function addWaypoint(lat, lng) {
+  const idx = waypoints.length;
+  const wp = {lat, lng};
+  waypoints.push(wp);
+  const marker = L.marker([lat,lng], { icon: markerIcon(idx), draggable:false }).addTo(map);
+  marker.bindPopup(`<b>WP ${idx+1}</b><br>${lat.toFixed(7)}, ${lng.toFixed(7)}`);
+  marker.on('click', () => { if (mode === 'delete') removeWaypoint(markers.indexOf(marker)); else marker.openPopup(); });
+  marker.on('dragend', async e => {
+    const i = markers.indexOf(marker); if (i < 0) return;
+    const ll = e.target.getLatLng(); waypoints[i] = {lat:ll.lat, lng:ll.lng};
+    marker.setPopupContent(`<b>WP ${i+1}</b><br>${ll.lat.toFixed(7)}, ${ll.lng.toFixed(7)}`);
+    renderWaypointList(); await rebuildRoutes();
+  });
+  markers.push(marker);
+  renderWaypointList(); rebuildRoutes();
+  log(`WP${idx+1} added`, 'ok');
+}
+
+function addManualPoint() {
+  const lat = parseFloat(document.getElementById('manual-lat').value);
+  const lng = parseFloat(document.getElementById('manual-lng').value);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) { showToast('Tọa độ không hợp lệ', 'error'); return; }
+  addWaypoint(lat, lng); map.setView([lat,lng], Math.max(map.getZoom(), 17));
+}
+
+function removeWaypoint(i) {
+  if (i < 0 || i >= waypoints.length) return;
+  map.removeLayer(markers[i]); markers.splice(i,1); waypoints.splice(i,1);
+  markers.forEach((m, idx) => m.setIcon(markerIcon(idx)));
+  renderWaypointList(); rebuildRoutes();
+}
+
+function clearAll() {
+  markers.forEach(m => map.removeLayer(m)); markers=[]; waypoints=[];
+  clearRouteLayers(); routeSegments=[]; routeCoordsFull=[]; totalRouteDistKm=0; totalRouteDurMin=0;
+  setRouteHealth('ROAD WAIT', 'wait'); renderWaypointList(); updateStats(); updatePacketPreview();
+}
+
+function fitAll() {
+  const pts = [...waypoints.map(w => [w.lat,w.lng])];
+  if (lastRobotLatLng) pts.push(lastRobotLatLng);
+  if (!pts.length) return;
+  map.fitBounds(L.latLngBounds(pts), { padding:[50,50] });
+}
+
+function renderWaypointList() {
+  const box = document.getElementById('wp-list');
+  if (!waypoints.length) { box.innerHTML = '<span style="color:var(--dim)">// No waypoints</span>'; updateStats(); updatePacketPreview(); return; }
+  box.innerHTML = '';
+  waypoints.forEach((w,i) => {
+    const div = document.createElement('div'); div.className='wp-item';
+    div.innerHTML = `<div class="wp-num">${i+1}</div><div class="wp-coord">LAT ${w.lat.toFixed(7)}<br>LNG ${w.lng.toFixed(7)}</div><button onclick="event.stopPropagation();removeWaypoint(${i})">✕</button>`;
+    div.onclick = () => { map.setView([w.lat,w.lng], Math.max(map.getZoom(), 17)); markers[i].openPopup(); };
+    box.appendChild(div);
+  });
+  updateStats(); updatePacketPreview();
+}
+
+function toggleRouting() {
+  useRoadRouting = !useRoadRouting;
+  document.getElementById('routing-toggle').textContent = useRoadRouting ? '🛣 OSRM: BẬT' : '✈ ĐƯỜNG THẲNG';
+  document.getElementById('engine-label').textContent = useRoadRouting ? 'OSRM Routing' : 'Air Line';
+  document.getElementById('engine-label').style.color = useRoadRouting ? 'var(--green)' : 'var(--yellow)';
+  rebuildRoutes();
+}
+
+function showSpinner(show) { document.getElementById('route-spinner').classList.toggle('show', show); }
+function setRouteHealth(text, state) { const el=document.getElementById('route-health'); el.textContent=text; el.className = state==='ok'?'btn-green':state==='err'?'btn-red':'btn-yellow'; }
+
+async function rebuildRoutes() {
+  clearRouteLayers(); routeSegments=[]; routeCoordsFull=[]; totalRouteDistKm=0; totalRouteDurMin=0;
+  if (waypoints.length === 0) { setRouteHealth('ROAD WAIT','wait'); updateStats(); updatePacketPreview(); return; }
+  if (waypoints.length === 1) { routeCoordsFull=[{...waypoints[0]}]; setRouteHealth('1 POINT','wait'); updateStats(); updatePacketPreview(); return; }
+  if (!useRoadRouting) {
+    const latlngs = waypoints.map(w => [w.lat,w.lng]);
+    routePolylines.push(L.polyline(latlngs, {color:'#ffd60a', weight:3, dashArray:'8 5'}).addTo(map));
+    routeCoordsFull = interpolateSegment(latlngs, interpSpacingM); routeCoordsFull.push({...waypoints[waypoints.length-1]});
+    totalRouteDistKm = 0; for (let i=0;i<waypoints.length-1;i++) totalRouteDistKm += haversineM(waypoints[i],waypoints[i+1])/1000;
+    drawDots(); setRouteHealth('AIR OK','ok'); updateStats(); updatePacketPreview(); return;
+  }
+  showSpinner(true); setRouteHealth('ROUTING','wait');
+  for (let i=0;i<waypoints.length-1;i++) {
+    const seg = await getRoute(waypoints[i], waypoints[i+1]);
+    if (!seg) { showSpinner(false); clearRouteLayers(); routeSegments=[]; routeCoordsFull=[]; setRouteHealth(`ROAD FAIL ${i+1}->${i+2}`,'err'); updateStats(); updatePacketPreview(); return; }
+    routeSegments.push(seg); totalRouteDistKm += seg.distance; totalRouteDurMin += seg.duration;
+    routePolylines.push(L.polyline(seg.coords, {color:'#00d4ff', weight:4, opacity:.9}).addTo(map));
+  }
+  rebuildInterpolatedOnly(); showSpinner(false); setRouteHealth('ROAD OK','ok');
+}
+
+function rebuildInterpolatedOnly() {
+  routeCoordsFull=[];
+  if (!useRoadRouting) routeCoordsFull = interpolateSegment(waypoints.map(w=>[w.lat,w.lng]), interpSpacingM);
+  else routeSegments.forEach(seg => interpolateSegment(seg.coords, interpSpacingM).forEach(p => routeCoordsFull.push(p)));
+  if (waypoints.length) {
+    const last = waypoints[waypoints.length-1];
+    const p = routeCoordsFull[routeCoordsFull.length-1];
+    if (!p || haversineM(p,last) > .3) routeCoordsFull.push({lat:last.lat,lng:last.lng});
+  }
+  drawDots(); updateStats(); updatePacketPreview();
+}
+
+async function getRoute(a,b) {
+  const coords = `${a.lng},${a.lat};${b.lng},${b.lat}`;
+  try {
+    const resp = await fetch(`/api/route?coords=${encodeURIComponent(coords)}`);
+    const data = await resp.json();
+    if (!resp.ok || data.code !== 'Ok' || !data.routes?.length) { log(`OSRM error: ${data.message || data.code}`, 'err'); return null; }
+    const r = data.routes[0];
+    return { coords: r.geometry.coordinates.map(c => [c[1], c[0]]), distance: r.distance/1000, duration: r.duration/60 };
+  } catch (err) { log(`Route error: ${err.message}`, 'err'); return null; }
+}
+
+function clearRouteLayers() { routePolylines.forEach(p=>map.removeLayer(p)); routePolylines=[]; if(dotLayer){map.removeLayer(dotLayer);dotLayer=null;} }
+function drawDots() { if(dotLayer) map.removeLayer(dotLayer); dotLayer = L.layerGroup(routeCoordsFull.map((p,i)=>L.circleMarker([p.lat,p.lng],{radius:3,color:'#06111d',weight:1,fillColor:'#00d4ff',fillOpacity:.9}).bindTooltip(`#${i+1}<br>${p.lat.toFixed(7)}, ${p.lng.toFixed(7)}`))).addTo(map); }
+function haversineM(a,b) { const R=6371000, dLat=(b.lat-a.lat)*Math.PI/180, dLng=(b.lng-a.lng)*Math.PI/180; const x=Math.sin(dLat/2)**2+Math.cos(a.lat*Math.PI/180)*Math.cos(b.lat*Math.PI/180)*Math.sin(dLng/2)**2; return R*2*Math.atan2(Math.sqrt(x),Math.sqrt(1-x)); }
+function bearingDeg(a,b) { const dLng=(b.lng-a.lng)*Math.PI/180, r1=a.lat*Math.PI/180, r2=b.lat*Math.PI/180; const x=Math.sin(dLng)*Math.cos(r2); const y=Math.cos(r1)*Math.sin(r2)-Math.sin(r1)*Math.cos(r2)*Math.cos(dLng); return (Math.atan2(x,y)*180/Math.PI+360)%360; }
+
+function interpolateSegment(coords, spacingM) {
+  if (!coords.length) return [];
+  const norm = p => Array.isArray(p) ? {lat:p[0], lng:p[1]} : {lat:p.lat, lng:p.lng};
+  const result=[norm(coords[0])]; let accumulated=0, prev=coords[0];
+  for (let i=1;i<coords.length;i++) {
+    const p=norm(prev), c=norm(coords[i]); const len=haversineM(p,c); if (len<=0){prev=coords[i];continue;}
+    let distInto=0, need=spacingM-accumulated;
+    while (distInto + need <= len) { distInto += need; const t=distInto/len; result.push({lat:p.lat+(c.lat-p.lat)*t, lng:p.lng+(c.lng-p.lng)*t}); need=spacingM; }
+    accumulated = len - distInto; prev=coords[i];
+  }
+  return result;
+}
+
+function buildPacketBytes(points) {
+  const N=points.length; const bytes=[0xAA,0x55,(N>>8)&0xFF,N&0xFF];
+  points.forEach((p,i)=>{ let heading=0, dist=0; if(i<points.length-1){heading=bearingDeg(p,points[i+1]); dist=Math.round(haversineM(p,points[i+1]));} else if(i>0) heading=bearingDeg(points[i-1],p); dist=Math.min(dist,65535);
+    const fb=(v)=>{const b=new ArrayBuffer(4); new DataView(b).setFloat32(0,v,true); return [...new Uint8Array(b)];};
+    bytes.push(...fb(p.lat), ...fb(p.lng), ...fb(heading), dist&0xFF, (dist>>8)&0xFF);
+  });
+  let chk=0; for(let i=2;i<bytes.length;i++) chk^=bytes[i]; bytes.push(chk,0xFF,0xFE); return bytes;
+}
+function hex(v){return v.toString(16).toUpperCase().padStart(2,'0');}
+function getSendPoints(){ return useRoadRouting && routeCoordsFull.length ? routeCoordsFull : waypoints; }
+function updatePacketPreview(){ const pts=getSendPoints(); const el=document.getElementById('packet-preview'); if(!pts.length){el.textContent='// Waiting for points...';return;} const bytes=buildPacketBytes(pts); const N=pts.length; let html=`<span style="color:var(--green)">AA 55</span> ${hex(bytes[2])} ${hex(bytes[3])} ← ${N} points<br>`; const show=Math.min(N,3); for(let i=0;i<show;i++){const base=4+i*14; const p=pts[i]; const dist=bytes[base+12]|(bytes[base+13]<<8); html+=`PT${i+1}: ${bytes.slice(base,base+14).map(hex).join(' ')}<br><span style="color:var(--dim)">[${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}, ${dist}m]</span><br>`;} if(N>3) html+=`<span style="color:var(--dim)">... ${N-show} points more ...</span><br>`; html+=`<span style="color:var(--yellow)">${hex(bytes[4+N*14])}</span> <span style="color:var(--red)">FF FE</span><br><span style="color:var(--green)">Protocol v2 · ${bytes.length} bytes · 14B/point</span>`; el.innerHTML=html; }
+function updateStats(){ const pts=getSendPoints(); const bytes=pts.length?(7+pts.length*14):0; document.getElementById('hdr-user-wp').textContent=waypoints.length; document.getElementById('hdr-road-km').textContent=totalRouteDistKm.toFixed(2); document.getElementById('hdr-send-pts').textContent=pts.length; document.getElementById('hdr-bytes').textContent=bytes; document.getElementById('ri-km').textContent=totalRouteDistKm.toFixed(2); document.getElementById('ri-pts').textContent=pts.length; document.getElementById('ri-bytes').textContent=bytes; }
+
+async function sendViaFirebase() {
+  const pts=getSendPoints(); if(!pts.length){showToast('Chưa có điểm để gửi','error');return;}
+  const cfg=getConfig(); if(!cfg.db_url){showToast('Chưa nhập Firebase URL','error');return;}
+  const btn=document.getElementById('send-btn'); btn.disabled=true; btn.textContent=`⟳ SENDING ${pts.length} PTS...`;
+  try{
+    const resp=await fetch('/api/send',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({road_coords:pts, db_url:cfg.db_url, robot_id:cfg.robot_id})});
+    const data=await resp.json(); log(data.message, data.success?'ok':'err'); showToast(data.message, data.success?'success':'error');
+  }catch(err){ log(`Send error: ${err.message}`,'err'); showToast('Lỗi gửi Firebase','error'); }
+  setTimeout(()=>{btn.disabled=false;btn.textContent='▶ SEND VIA FIREBASE';},1200);
+}
+
+function exportJSON(){ downloadFile('waypoints.json', JSON.stringify({waypoints},null,2),'application/json'); }
+function exportCSV(){ downloadFile('waypoints.csv', ['index,lat,lng',...waypoints.map((w,i)=>`${i+1},${w.lat},${w.lng}`)].join('\n'),'text/csv'); }
+function importJSON(){ const input=document.createElement('input'); input.type='file'; input.accept='.json,.csv'; input.onchange=e=>{const file=e.target.files[0];if(!file)return; const r=new FileReader(); r.onload=ev=>{try{let pts=[]; if(file.name.toLowerCase().endsWith('.csv')) pts=ev.target.result.split(/\r?\n/).slice(1).filter(Boolean).map(line=>{const c=line.split(','); return {lat:parseFloat(c[1]), lng:parseFloat(c[2])};}); else {const d=JSON.parse(ev.target.result); pts=Array.isArray(d)?d:(d.waypoints||d.points||[]);} clearAll(); pts.forEach(p=>addWaypoint(parseFloat(p.lat),parseFloat(p.lng??p.lon))); fitAll();}catch(err){showToast('File không hợp lệ','error');}}; r.readAsText(file);}; input.click(); }
+function downloadFile(name,content,type){ const blob=new Blob([content],{type}); const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name; a.click(); URL.revokeObjectURL(a.href); }
+
+function log(message,type='inf'){ const box=document.getElementById('log-box'); const div=document.createElement('div'); div.className=`log-line ${type}`; div.textContent=`[${new Date().toTimeString().slice(0,8)}] ${message}`; box.appendChild(div); box.scrollTop=box.scrollHeight; }
+function showToast(message,type=''){ const el=document.getElementById('toast'); el.textContent=message; el.className=`show ${type}`; setTimeout(()=>el.className='',2600); }
+</script>
+</body>
+</html>
